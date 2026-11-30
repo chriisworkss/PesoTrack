@@ -1,0 +1,17 @@
+.gradle/
+.gradle-home/
+.bootstrap/
+.kotlin/
+.idea/
+**/build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.csv
+*.pdf
+*.pesotrack
+captures/
+.env
