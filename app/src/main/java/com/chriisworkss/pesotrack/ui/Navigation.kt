@@ -13,6 +13,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -110,7 +112,8 @@ private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Ic
         snackbarHost = { SnackbarHost(snack) },
         floatingActionButton = {
             if (primaryAdd != null) ExtendedFloatingActionButton(
-                text = { Text(addLabel) }, icon = { Icon(Icons.Filled.Add, null) }, onClick = primaryAdd)
+                text = { Text(addLabel) }, icon = { Icon(Icons.Filled.Add, null) }, onClick = primaryAdd,
+                modifier = Modifier.semantics { contentDescription = addLabel })
         }, bottomBar = {
             if (route in tabs) BoxWithConstraints {
                 val labelSize = if (maxWidth < 360.dp) 9.sp else 11.sp

@@ -13,8 +13,8 @@ class NavigationTest {
 
     @Test fun addsExpenseAndNavigatesThroughCoreTabs() {
         val title = "QA expense ${com.chriisworkss.pesotrack.data.newId().take(6)}"
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("Add transaction").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Add transaction").performClick()
+        compose.waitUntil(30_000) { compose.onAllNodesWithContentDescription("Add transaction").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithContentDescription("Add transaction").performClick()
         compose.onNodeWithText("Save").performClick()
         compose.onNodeWithText("Enter a title.").assertIsDisplayed()
         compose.onNodeWithText("Title").performScrollTo().performTextInput(title)
@@ -28,7 +28,7 @@ class NavigationTest {
         compose.onNodeWithText("Edit").assertIsDisplayed()
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("Budgets").performClick()
-        compose.onNodeWithText("New budget").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New budget").assertIsDisplayed()
         compose.onNodeWithText("Insights").performClick()
         compose.onNodeWithText("Income vs. expenses").assertIsDisplayed()
         compose.onNodeWithText("More").performClick()

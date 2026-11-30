@@ -32,6 +32,8 @@ import java.util.Locale
 
 private val light = lightColorScheme(primary = Color(0xFF086549), onPrimary = Color.White,
     primaryContainer = Color(0xFFBCEBD0), onPrimaryContainer = Color(0xFF0C3728),
+    secondary = Color(0xFF4B6356), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFD9E9DE), onSecondaryContainer = Color(0xFF233B2F),
     background = Color(0xFFF7F8F2), onBackground = Color(0xFF192720),
     surface = Color(0xFFF7F8F2), onSurface = Color(0xFF192720),
     surfaceVariant = Color(0xFFE3EBE3), onSurfaceVariant = Color(0xFF45574D),
@@ -40,6 +42,8 @@ private val light = lightColorScheme(primary = Color(0xFF086549), onPrimary = Co
     outlineVariant = Color(0xFFD2DED3), error = Color(0xFFA22F3C))
 private val dark = darkColorScheme(primary = Color(0xFF8FE1B5), onPrimary = Color(0xFF12382A),
     primaryContainer = Color(0xFF235740), onPrimaryContainer = Color(0xFFBEF5D3),
+    secondary = Color(0xFFABCBBA), onSecondary = Color(0xFF18372A),
+    secondaryContainer = Color(0xFF2B4236), onSecondaryContainer = Color(0xFFD1E9D9),
     background = Color(0xFF101A15), onBackground = Color(0xFFE0ECE3),
     surface = Color(0xFF101A15), onSurface = Color(0xFFE0ECE3),
     surfaceVariant = Color(0xFF293A30), onSurfaceVariant = Color(0xFFB6C8BA),
