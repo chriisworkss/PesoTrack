@@ -27,6 +27,7 @@ PesoTrack 0.1.0 is a native offline Android app. The debug build is ready for in
 - `lintDebug` passed with 0 errors and 27 warnings, primarily dependency updates and tooling recommendations.
 - The AndroidJUnitRunner suite passed all 7 tests on an AOSP Android 16 (API 36) emulator via ADB, including the Compose flow. The initial Gradle-connected attempt used a Google APIs image that stalled during startup. The AOSP run completed offline.
 - A synthetic expense was entered through the UI in airplane mode and verified after force-stopping and relaunching the app.
+- Offline budget smoke test verified PHP 84.30 spent against a PHP 100.00 limit, the near-limit indicator, and PHP 15.70 remaining.
 - No database upgrade applies to the initial Room schema. A real SQLite file was closed and reopened to verify persistence.
 
 ## Known issues and pending features
