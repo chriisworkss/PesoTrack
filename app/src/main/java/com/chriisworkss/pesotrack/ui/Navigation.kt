@@ -13,7 +13,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
@@ -110,10 +112,14 @@ private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Ic
             if (primaryAdd != null) ExtendedFloatingActionButton(
                 text = { Text(addLabel) }, icon = { Icon(Icons.Filled.Add, null) }, onClick = primaryAdd)
         }, bottomBar = {
-            if (route in tabs) NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                tabs.forEach { (name, icon) ->
-                    NavigationBarItem(route == name, { navigate(name) }, icon = { Icon(icon, null) },
-                        label = { Text(name, maxLines = 1, softWrap = false) })
+            if (route in tabs) BoxWithConstraints {
+                val labelSize = if (maxWidth < 360.dp) 9.sp else 11.sp
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    tabs.forEach { (name, icon) ->
+                        NavigationBarItem(route == name, { navigate(name) }, icon = { Icon(icon, null) },
+                            label = { Text(name, fontSize = labelSize, letterSpacing = 0.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) })
+                    }
                 }
             }
         }) { padding ->

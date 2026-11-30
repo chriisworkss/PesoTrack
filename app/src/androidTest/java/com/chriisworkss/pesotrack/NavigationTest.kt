@@ -32,6 +32,7 @@ class NavigationTest {
         compose.onNodeWithText("Insights").performClick()
         compose.onNodeWithText("Income vs. expenses").assertIsDisplayed()
         compose.onNodeWithText("More").performClick()
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Financial calendar"))
         compose.onNodeWithText("Financial calendar").performClick()
         compose.onNodeWithText("Financial calendar").assertIsDisplayed()
     }

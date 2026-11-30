@@ -1,6 +1,7 @@
 package com.chriisworkss.pesotrack
 
 import android.content.Context
+import android.content.ContextWrapper
 import androidx.core.net.toUri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -111,7 +112,10 @@ class LedgerInstrumentedTest {
     }
 
     @Test fun pinVerifierUsesKeystoreAndClears() {
-        val isolated: Context = InstrumentationRegistry.getInstrumentation().context
+        val isolated = object : ContextWrapper(context) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("fixture-$name", mode)
+        }
         val vault = PinVault(isolated)
         try {
             vault.set("193426")
