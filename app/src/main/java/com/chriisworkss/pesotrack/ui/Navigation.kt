@@ -39,12 +39,13 @@ private val tabs = linkedMapOf("Home" to PesoIcon.Home, "Transactions" to PesoIc
         Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
             HorizontalDivider(color = theme.outlineVariant)
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val labelSize = if (maxWidth < 360.dp) 9.sp else 10.5.sp
+                val compact = maxWidth < 360.dp
+                val labelSize = if (compact) 9.sp else 10.5.sp
                 Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp)) {
                     tabs.forEach { (label, icon) ->
                         val active = route == label
                         val ink = if (active) theme.primary else theme.onSurfaceVariant
-                        Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                        Column(Modifier.weight(if (compact && label == "Transactions") 1.24f else 1f).clip(MaterialTheme.shapes.small)
                             .selectable(active, role = Role.Tab, onClick = { navigate(label) })
                             .heightIn(min = 58.dp).padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -55,7 +56,7 @@ private val tabs = linkedMapOf("Home" to PesoIcon.Home, "Transactions" to PesoIc
                                     PIcon(icon, modifier = Modifier.size(20.dp), tint = if (active) theme.onPrimaryContainer else ink)
                                 }
                             }
-                            Text(label, color = ink, fontSize = labelSize, lineHeight = (labelSize.value + 2).sp,
+                            Text(label, color = ink, fontSize = labelSize, letterSpacing = 0.sp, lineHeight = (labelSize.value + 2).sp,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
