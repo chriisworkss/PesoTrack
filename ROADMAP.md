@@ -1,5 +1,12 @@
 # Roadmap
 
+## 0.2.0
+
+- Redesigned the dashboard and navigation, rebuilt financial charts, and refined transaction and budget editors.
+- Added balance visibility, first-run guidance, and original financial icons.
+- Prepared an in-place upgrade path from the v0.1.0 GitHub release.
+
+
 ## 0.1.0
 
 - Local ledger and wallet management with transfer reconciliation.

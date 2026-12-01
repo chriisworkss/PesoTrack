@@ -8,6 +8,13 @@
 - `security/` keeps the on-device PIN verifier separate from ledger and backup data.
 - `grocery/` defines the read-only reference catalog contract for a future grocery module.
 
+## Presentation
+
+Compose shares the financial palette, typography, vector symbols, rows, editors, and chart components between screens. Home and Insights derive chart samples from Room transactions. Money stays in integer centavos through aggregation and formatting. Chart drawing alone converts values into floating-point proportions.
+
+Dashboard visibility and onboarding flags live in private presentation preferences. Startup records onboarding eligibility before the ledger opens. Existing installs and existing databases skip first-run guidance. The checklist uses the normal wallet, transaction, and budget editors. Room entities, migration policy, and backup compatibility remain at schema version 1.
+
+
 ## Financial rules
 
 Amounts are signed or unsigned 64-bit centavos according to their role. Individual positive transactions and limits are capped at PHP 10 billion. Signed opening balances support debt. Wallet balances include every recorded entry, including recorded future dates and archived wallet balances. Monthly reports use device calendar dates and exclude transfer amounts. Transfers debit the source and credit the destination. Savings contributions are allocations and do not create ledger entries.

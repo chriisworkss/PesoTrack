@@ -4,6 +4,10 @@ PesoTrack is an offline-first personal expense tracker and budget planner for An
 
 ## What you can do
 
+- Check or hide dashboard amounts and open transaction editors from quick actions.
+- Use date-grouped transactions, monthly budget statuses, and date-range spending charts.
+- Follow an optional setup checklist on a fresh installation.
+
 - Record income, expenses, and transfers, then search, filter, edit, or undo a deletion.
 - Manage cash, GCash, Maya, bank, savings, and other wallets with opening balances, icons, colors, and history.
 - Set overall or category limits for monthly and custom date ranges, and track spending, overspending, and daily allowance.
@@ -13,17 +17,23 @@ PesoTrack is an offline-first personal expense tracker and budget planner for An
 
 ## Screenshots
 
-Dashboard screenshots from an Android 16 emulator showing synthetic test data in light and dark mode.
+The Android 16 emulator screenshots use a synthetic ledger.
 
 <p>
-  <img src="docs/screenshots/home-light.png" alt="PesoTrack light dashboard with wallet balance and monthly spending" width="260">
-  <img src="docs/screenshots/home-dark.png" alt="PesoTrack dark dashboard with wallet balance and monthly spending" width="260">
+  <img src="docs/screenshots/home-light.png" alt="PesoTrack dashboard in light mode" width="225">
+  <img src="docs/screenshots/home-dark.png" alt="PesoTrack dashboard in dark mode" width="225">
+  <img src="docs/screenshots/transactions-dark.png" alt="Transactions grouped by date with category icons" width="225">
+</p>
+<p>
+  <img src="docs/screenshots/budgets-dark.png" alt="Monthly budget overview and category limits" width="225">
+  <img src="docs/screenshots/insights-dark.png" alt="Spending trend and category donut chart" width="225">
+  <img src="docs/screenshots/more-dark.png" alt="Grouped settings and ledger navigation" width="225">
 </p>
 
 
 ## Install and build
 
-PesoTrack supports Android 8.0 and later. For development, use JDK 21, Android SDK Platform 36, and Build Tools 36.0.0. Set the SDK path in an ignored `local.properties` file or through Android Studio.
+PesoTrack supports Android 8.0 and later. Install the APK from the matching [GitHub Releases](https://github.com/chriisworkss/PesoTrack/releases) page. The v0.2.0 release APK updates the debug-signed v0.1.0 release in place. The Android installer matches the signing certificate of an installed copy. For development, use JDK 21, Android SDK Platform 36, and Build Tools 36.0.0. Set the SDK path in an ignored `local.properties` file or through Android Studio.
 
 ```powershell
 .\gradlew.bat assembleDebug testDebugUnitTest lintDebug

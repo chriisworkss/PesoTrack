@@ -6,6 +6,6 @@ Run `assembleDebug` to produce `app/build/outputs/apk/debug/app-debug.apk`. Veri
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Debug keys are local to each environment. If an installed build has a different signing certificate, back up its ledger before uninstalling or changing installers.
+The local APK uploaded to GitHub Releases is the update path for users of the prior GitHub release. Use the original local signer and compare both SHA-256 certificate fingerprints with apksigner before publishing an upgrade. Check an in-place install against a populated emulator before attaching the APK. GitHub Actions builds use the runner signing key and are suitable for fresh test installs.
 
 For a production build, provision a dedicated release key outside the repository and use Android Studio's Generate Signed Bundle / APK flow or a private CI signing configuration. Keep key material and passwords in approved secret storage. Verify the signed artifact with `apksigner verify --verbose`, test a signed upgrade that preserves the ledger, and publish signed artifacts only after release review. No production signing configuration or Play publication is included.
