@@ -21,17 +21,40 @@ import com.chriisworkss.pesotrack.domain.*
 import kotlinx.coroutines.*
 import java.time.YearMonth
 
+private data class Destination(val route: String, val title: String, val detail: String, val icon: PesoIcon)
+
 @Composable fun More(navigate: (String) -> Unit) {
     Page {
         item { Section("Manage your money") }
-        item { Tile("Wallets", "Balances, opening amounts, and wallet history", glyph = "▣") { navigate("Wallets") } }
-        item { Tile("Categories", "Organize income and spending", glyph = "●", accent = Accent.Indigo) { navigate("Categories") } }
-        item { Tile("Savings goals", "Targets and contribution history", glyph = "◆") { navigate("Goals") } }
-        item { Tile("Bills & subscriptions", "Due dates, payments, and recurring income", glyph = "↻", accent = Accent.Amber) { navigate("Bills") } }
-        item { Tile("Financial calendar", "Transactions and bills by day", glyph = "□", accent = Accent.Slate) { navigate("Calendar") } }
+        item {
+            MoreGroup(listOf(
+                Destination("Wallets", "Wallets", "Balances and history", PesoIcon.Wallet),
+                Destination("Categories", "Categories", "Income and expense labels", PesoIcon.Tag),
+                Destination("Goals", "Savings goals", "Targets and contributions", PesoIcon.Goal),
+                Destination("Bills", "Bills & subscriptions", "Payments and schedules", PesoIcon.Repeat),
+                Destination("Calendar", "Financial calendar", "Activity by day", PesoIcon.Calendar)
+            ), navigate)
+        }
         item { Section("Preferences & data") }
-        item { Tile("Reports & backup", "Monthly reports, CSV, backup, and restore", glyph = "▤") { navigate("Reports") } }
-        item { Tile("Settings", "Appearance, privacy, reminders, and app lock", glyph = "⚙", accent = Accent.Slate) { navigate("Settings") } }
+        item {
+            MoreGroup(listOf(
+                Destination("Reports", "Reports & backup", "Export or restore your ledger", PesoIcon.Receipt),
+                Destination("Settings", "Settings", "Appearance, privacy, and reminders", PesoIcon.Settings)
+            ), navigate)
+        }
+    }
+}
+
+@Composable private fun MoreGroup(rows: List<Destination>, navigate: (String) -> Unit) {
+    val theme = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = theme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, theme.outlineVariant)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 3.dp)) {
+            rows.forEachIndexed { index, row ->
+                if (index > 0) HorizontalDivider(Modifier.padding(start = 52.dp), color = theme.outlineVariant)
+                Tile(row.title, row.detail, icon = row.icon, chevron = true) { navigate(row.route) }
+            }
+        }
     }
 }
 

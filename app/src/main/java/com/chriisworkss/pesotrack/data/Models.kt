@@ -11,7 +11,7 @@ fun newId(): String = UUID.randomUUID().toString()
 @Serializable enum class Kind { Income, Expense, Transfer }
 @Serializable enum class WalletType { Cash, GCash, Maya, Bank, Savings, Other }
 @Serializable enum class Accent { Emerald, Indigo, Amber, Rose, Slate }
-@Serializable enum class Mark(val glyph: String) { Circle("●"), Diamond("◆"), Square("■"), Star("★") }
+@Serializable enum class Mark { Circle, Diamond, Square, Star }
 @Serializable enum class Frequency { Weekly, Monthly, Annually }
 
 @Serializable

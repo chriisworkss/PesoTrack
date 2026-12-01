@@ -1,13 +1,13 @@
 package com.chriisworkss.pesotrack.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,12 +30,47 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 
-private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Icons.AutoMirrored.Filled.List,
-    "Budgets" to Icons.Filled.Star, "Insights" to Icons.Filled.Info, "More" to Icons.Filled.Menu)
+private val tabs = linkedMapOf("Home" to PesoIcon.Home, "Transactions" to PesoIcon.Ledger,
+    "Budgets" to PesoIcon.Budget, "Insights" to PesoIcon.Chart, "More" to PesoIcon.More)
+
+@Composable private fun BottomTabs(route: String, navigate: (String) -> Unit) {
+    val theme = MaterialTheme.colorScheme
+    Surface(color = theme.surface) {
+        Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars)) {
+            HorizontalDivider(color = theme.outlineVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val labelSize = if (maxWidth < 360.dp) 9.sp else 10.5.sp
+                Row(Modifier.fillMaxWidth().padding(horizontal = 3.dp)) {
+                    tabs.forEach { (label, icon) ->
+                        val active = route == label
+                        val ink = if (active) theme.primary else theme.onSurfaceVariant
+                        Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                            .selectable(active, role = Role.Tab, onClick = { navigate(label) })
+                            .heightIn(min = 58.dp).padding(vertical = 5.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center) {
+                            Surface(color = if (active) theme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                                shape = MaterialTheme.shapes.small) {
+                                Box(Modifier.width(39.dp).height(28.dp), contentAlignment = Alignment.Center) {
+                                    PIcon(icon, modifier = Modifier.size(20.dp), tint = if (active) theme.onPrimaryContainer else ink)
+                                }
+                            }
+                            Text(label, color = ink, fontSize = labelSize, lineHeight = (labelSize.value + 2).sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @Composable fun PesoNavigation(vm: LedgerViewModel, settings: Settings, biometricAvailable: Boolean) {
     val ledger by vm.ledger.collectAsStateWithLifecycle()
     val failure by vm.failure.collectAsStateWithLifecycle()
+    val prefs = vm.app.presentation
+    val presentation by prefs.values.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "Home"
@@ -107,29 +142,32 @@ private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Ic
         else -> "Add transaction"
     }
 
+    val setup = if (presentation.setupVisible) SetupActions(
+        presentation.walletSetUp,
+        { open("walletSetup", data.wallets.firstOrNull { !it.archived }?.id.orEmpty()) },
+        { add(Kind.Expense) }, { open("budget") }, prefs::finishSetup
+    ) else null
     Scaffold(containerColor = MaterialTheme.colorScheme.background,
-        topBar = { Header(title, if (route !in tabs) ({ nav.popBackStack(); Unit }) else null) },
-        snackbarHost = { SnackbarHost(snack) },
-        floatingActionButton = {
-            if (primaryAdd != null) ExtendedFloatingActionButton(
-                text = { Text(addLabel) }, icon = { Icon(Icons.Filled.Add, null) }, onClick = primaryAdd,
-                modifier = Modifier.semantics { contentDescription = addLabel })
-        }, bottomBar = {
-            if (route in tabs) BoxWithConstraints {
-                val labelSize = if (maxWidth < 360.dp) 9.sp else 11.sp
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-                    tabs.forEach { (name, icon) ->
-                        NavigationBarItem(route == name, { navigate(name) }, icon = { Icon(icon, null) },
-                            label = { Text(name, fontSize = labelSize, letterSpacing = 0.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false) })
+        topBar = {
+            Header(title, brand = route == "Home", back = if (route !in tabs) ({ nav.popBackStack(); Unit }) else null) {
+                if (primaryAdd != null) {
+                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.medium) {
+                        IconButton(primaryAdd) { PIcon(PesoIcon.Plus, addLabel, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
                     }
                 }
             }
-        }) { padding ->
-        NavHost(nav, "Home", Modifier.padding(padding).consumeWindowInsets(padding)) {
-            composable("Home") { Home(data, month, changeMonth, ::add, ::detail, ::navigate) }
-            composable("Transactions") { Transactions(data, detail = ::detail) }
-            composable("Budgets") { Budgets(data, month, changeMonth) { open("budget", it.id) } }
+        },
+        snackbarHost = { SnackbarHost(snack) },
+        bottomBar = { if (route in tabs) BottomTabs(route, ::navigate) }) { padding ->
+        NavHost(nav, "Home", Modifier.padding(padding).consumeWindowInsets(padding),
+            enterTransition = { fadeIn(tween(150)) }, exitTransition = { ExitTransition.None },
+            popEnterTransition = { fadeIn(tween(150)) }, popExitTransition = { ExitTransition.None }) {
+            composable("Home") {
+                Home(data, month, changeMonth, ::add, ::detail, ::navigate, presentation.balanceHidden,
+                    prefs::toggleBalance, setup) { open("budget") }
+            }
+            composable("Transactions") { Transactions(data, add = { add(Kind.Expense) }, detail = ::detail) }
+            composable("Budgets") { Budgets(data, month, changeMonth, { open("budget") }) { open("budget", it.id) } }
             composable("Insights") { Insights(data, month, changeMonth) }
             composable("More") { More(::navigate) }
             composable("Wallets") { Wallets(data, { open("wallet", it.id) }, { navigate("wallet/${Uri.encode(it.id)}") }) }
@@ -141,7 +179,7 @@ private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Ic
             composable("Settings") { SettingsScreen(settings, vm, biometricAvailable, ::message) { open(if (it) "removepin" else "pin") } }
             composable("wallet/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                 val id = backStack.arguments?.getString("id")
-                if (data.wallets.any { it.id == id }) Transactions(data, id, ::detail)
+                if (data.wallets.any { it.id == id }) Transactions(data, id, detail = ::detail)
                 else Page { item { Empty("Wallet unavailable", "This wallet is absent from the current ledger.") } }
             }
             composable("goal/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
@@ -167,7 +205,9 @@ private val tabs = linkedMapOf("Home" to Icons.Filled.Home, "Transactions" to Ic
                     }
                 })
             }
-            "wallet" -> WalletForm(data, data.wallets.find { it.id == selected }, vm.repo, ::close)
+            "wallet", "walletSetup" -> WalletForm(data, data.wallets.find { it.id == selected }, vm.repo, ::close) {
+                if (dialog == "walletSetup") prefs.completeWalletSetup()
+            }
             "category" -> CategoryForm(data, data.categories.find { it.id == selected }, vm.repo, ::close)
             "budget" -> BudgetForm(data, month, data.budgets.find { it.id == selected }, vm.repo, ::close) {
                 open("budgetDelete", it.id)

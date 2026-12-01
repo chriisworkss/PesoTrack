@@ -21,9 +21,12 @@ class PesoApp : Application() {
     val ledger by lazy { LedgerRepository(PesoDatabase.open(this)) }
     val preferences by lazy { SettingsRepository(this) }
     val pin by lazy { PinVault(this) }
+    lateinit var presentation: PresentationPreferences
+        private set
 
     override fun onCreate() {
         super.onCreate()
+        presentation = PresentationPreferences(this)
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("due", "Payment reminders", NotificationManager.IMPORTANCE_DEFAULT)
         )

@@ -9,9 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.chriisworkss.pesotrack.data.*
 import com.chriisworkss.pesotrack.domain.*
@@ -19,91 +19,150 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
 
+private enum class InsightRange(val label: String) {
+    Month("Selected month"), Last30("Last 30 days"), Quarter("Last 3 months"), HalfYear("Last 6 months"), Custom("Custom dates")
+}
+private enum class InsightGrouping { Daily, Weekly, Monthly }
+
 @Composable fun Insights(ledger: Ledger, month: YearMonth, change: (YearMonth) -> Unit) {
-    val monthEntries = remember(ledger, month) { ledger.inMonth(month) }
-    val current = remember(monthEntries) { totals(monthEntries) }
-    val prior = remember(ledger, month) { totals(ledger.inMonth(month.minusMonths(1))) }
-    val spending = remember(monthEntries) { monthEntries.filter { it.kind == Kind.Expense } }
-    val first = month.atDay(1).dayOfWeek.value
-    val offset = if (LocalSettings.current.monday) first - 1 else first % 7
-    var interval by rememberSaveable { mutableStateOf("Weekly") }
-    val periods = remember(ledger, month, spending, interval, offset) {
-        when (interval) {
-            "Daily" -> spending.groupBy { it.day }.toSortedMap()
-                .map { (day, rows) -> dayLabel(day) to rows.sumOf { it.amount } }
-            "Monthly" -> (5L downTo 0L).map { delta ->
-                val period = month.minusMonths(delta)
-                monthLabel(period) to totals(ledger.inMonth(period)).expense
-            }
-            else -> spending.groupBy { ((it.day - month.firstDay()) + offset) / 7 + 1 }.toSortedMap()
-                .map { (week, rows) -> "Week $week" to rows.sumOf { it.amount } }
+    var mode by rememberSaveable { mutableStateOf(InsightRange.Month) }
+    var grouping by rememberSaveable { mutableStateOf(InsightGrouping.Weekly) }
+    var showDates by rememberSaveable { mutableStateOf(false) }
+    var customFrom by rememberSaveable { mutableLongStateOf(month.firstDay()) }
+    var customThrough by rememberSaveable { mutableLongStateOf(month.lastDay()) }
+    val today = LocalDate.now()
+    val days = when (mode) {
+        InsightRange.Month -> month.firstDay()..month.lastDay()
+        InsightRange.Last30 -> today.minusDays(29).toEpochDay()..today.toEpochDay()
+        InsightRange.Quarter -> YearMonth.from(today).minusMonths(2).firstDay()..today.toEpochDay()
+        InsightRange.HalfYear -> YearMonth.from(today).minusMonths(5).firstDay()..today.toEpochDay()
+        InsightRange.Custom -> customFrom..customThrough
+    }
+    val entries = remember(ledger.entries, days) { ledger.entries.filter { it.day in days } }
+    val summary = remember(entries) { totals(entries) }
+    val comparison = remember(ledger.entries, days) {
+        val previous = (days.first - (days.last - days.first + 1)) until days.first
+        totals(ledger.entries.filter { it.day in previous })
+    }
+    val monday = LocalSettings.current.monday
+    val spending = remember(entries, days, grouping, monday) {
+        when (grouping) {
+            InsightGrouping.Daily -> dailyExpenses(entries, days.first, days.last)
+            InsightGrouping.Weekly -> (days.first..days.last).zip(dailyExpenses(entries, days.first, days.last))
+                .groupBy { (day, _) ->
+                    val value = LocalDate.ofEpochDay(day).dayOfWeek.value
+                    day - if (monday) value - 1 else value % 7
+                }.values.map { week -> week.sumOf { it.second } }
+            InsightGrouping.Monthly -> (days.first..days.last).zip(dailyExpenses(entries, days.first, days.last))
+                .groupBy { YearMonth.from(LocalDate.ofEpochDay(it.first)) }.values.map { rows -> rows.sumOf { it.second } }
         }
     }
-    val categories = remember(spending, ledger.categories) {
-        spending.groupBy { it.category }.map { (id, rows) ->
-            (ledger.categories.find { it.id == id }?.name ?: "Uncategorized") to rows.sumOf { it.amount }
+    val categories = remember(entries, ledger.categories) {
+        entries.filter { it.kind == Kind.Expense }.groupBy(Entry::category).map { (id, rows) ->
+            (ledger.categories.find { it.id == id }?.name ?: "Uncategorized") to rows.sumOf(Entry::amount)
         }.sortedByDescending { it.second }
     }
     val balances = remember(ledger) { ledger.balances() }
-    val budgets = ledger.budgets.filter { it.startDay <= month.lastDay() && it.endDay >= month.firstDay() }
+    val budgets = ledger.budgets.filter { it.startDay <= days.last && it.endDay >= days.first }
+    val palette = listOf(incomeTone(), Color(0xFF769FE7), Color(0xFFA689D7), warningTone(), expenseTone(), Color(0xFF52B2BA))
     Page {
-        item { MonthPicker(month, change) }
         item {
-            Panel {
-                Text("Income vs. expenses", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Bars(listOf("Income" to current.income, "Expenses" to current.expense))
-                Text("Net cash flow  ${pesos(current.net)}", fontWeight = FontWeight.SemiBold)
-                Text("${monthLabel(month.minusMonths(1))} · income ${pesos(prior.income)} · expenses ${pesos(prior.expense)}")
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Picker("Date range", mode.label, InsightRange.entries.map { it to it.label }) {
+                    if (it == InsightRange.Custom) showDates = true else mode = it
+                }
+                if (mode == InsightRange.Month) MonthPicker(month, change)
+                else Text("${dayLabel(days.first)} to ${dayLabel(days.last)}", style = MaterialTheme.typography.bodyMedium)
             }
         }
         item {
             Panel {
-                Text("Spending trends", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Picker("Group by", interval, listOf("Daily", "Weekly", "Monthly").map { it to it }) { interval = it }
-                if (periods.all { it.second == 0L }) Text("No expenses in this time range.")
-                else Bars(periods)
+                Section("Income vs. expenses")
+                val max = maxOf(summary.income, summary.expense, 1L)
+                ChartValue("Income", summary.income, max, incomeTone())
+                ChartValue("Expenses", summary.expense, max, expenseTone())
+                HorizontalDivider()
+                Text("${pesos(summary.net)} net cash flow", style = MaterialTheme.typography.titleMedium)
+                Text("Prior period: ${pesos(comparison.income)} in · ${pesos(comparison.expense)} out",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         item {
             Panel {
-                Text("Category distribution", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (categories.isEmpty()) Text("Expense categories appear after you record spending.")
+                Section("Spending trends")
+                Picker("Group by", grouping.name, InsightGrouping.entries.map { it to it.name }) { grouping = it }
+                if (summary.expense == 0L) Text("No expenses in this date range.", style = MaterialTheme.typography.bodyMedium)
                 else {
-                    Text("Highest expense · ${categories.first().first}", style = MaterialTheme.typography.labelLarge)
-                    Bars(categories, current.expense)
+                    TrendChart(spending, expenseTone(), "${grouping.name} spending trend")
+                    AxisLabels(dateLabel(days.first), dateLabel(days.last))
+                }
+            }
+        }
+        item {
+            if (categories.isEmpty()) Empty("No category spending", "Record an expense to see the breakdown.", PesoIcon.Chart)
+            else Panel {
+                Section("Spending by category")
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    DonutChart(categories.map { it.second }, palette, "Category spending distribution")
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Spent", style = MaterialTheme.typography.labelMedium)
+                        Text(pesos(summary.expense), style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.widthIn(max = 108.dp))
+                    }
+                }
+                categories.forEachIndexed { index, (name, amount) ->
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.size(9.dp).background(palette[index % palette.size], RoundedCornerShape(2.dp)))
+                        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(pesos(amount), style = MaterialTheme.typography.labelLarge)
+                        Text("${percentage(amount, summary.expense)}%", style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
         item {
             Panel {
-                Text("Wallet distribution", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Bars(ledger.wallets.map { it.name to (balances[it.id] ?: 0) })
+                Section("Wallet balances")
+                val max = balances.values.maxOfOrNull { abs(it) }?.coerceAtLeast(1) ?: 1L
+                ledger.wallets.forEach { ChartValue(it.name, balances[it.id] ?: 0L, max, it.accent.swatch()) }
             }
         }
         item { Section("Budget performance") }
-        if (budgets.isEmpty()) item { Empty("No budgets for this month", "Create a budget to compare spending with your limits.") }
-        items(budgets, key = { it.id }) { budget ->
+        if (budgets.isEmpty()) item { Empty("No budgets in this period", "Create a budget to compare it with your spending.", PesoIcon.Budget) }
+        items(budgets, key = { it.id }) {
             Panel {
-                Text(ledger.categories.find { it.id == budget.category }?.name ?: "Overall spending")
-                BudgetProgress(ledger.status(budget, LocalDate.now().toEpochDay()))
+                Text(ledger.categories.find { category -> category.id == it.category }?.name ?: "Overall spending")
+                BudgetProgress(ledger.status(it, today.toEpochDay()))
             }
+        }
+    }
+    if (showDates) {
+        var from by rememberSaveable { mutableStateOf(dayLabel(days.first)) }
+        var through by rememberSaveable { mutableStateOf(dayLabel(days.last)) }
+        Form("Custom insight dates", { showDates = false }, "Apply dates", submit = {
+            val start = parseDay(from)
+            val end = parseDay(through)
+            require(end >= start) { "End date must be on or after the start date." }
+            require(end - start <= 365) { "Choose a range of 366 days or fewer." }
+            customFrom = start
+            customThrough = end
+            mode = InsightRange.Custom
+        }) {
+            Field("From (YYYY-MM-DD)", from, { from = it }, 10)
+            Field("Through (YYYY-MM-DD)", through, { through = it }, 10)
         }
     }
 }
 
-@Composable private fun Bars(bars: List<Pair<String, Long>>, shareOf: Long? = null) {
-    val max = (shareOf ?: bars.maxOfOrNull { abs(it.second) } ?: 0).coerceAtLeast(1)
-    bars.forEach { (label, value) ->
-        val ratio = (abs(value).toDouble() / max).toFloat().coerceIn(0f, 1f)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            Text(pesos(value), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-        }
-        Box(Modifier.fillMaxWidth().height(8.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(5.dp))) {
-            Box(Modifier.fillMaxWidth(ratio).fillMaxHeight()
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(5.dp)))
-        }
+@Composable private fun ChartValue(label: String, amount: Long, max: Long, tone: Color) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(pesos(amount), style = MaterialTheme.typography.labelLarge)
     }
+    Meter((abs(amount).toDouble() / max).toFloat(), tone)
 }
 
 @Composable fun FinanceCalendar(ledger: Ledger, month: YearMonth, change: (YearMonth) -> Unit, detail: (Entry) -> Unit) {
@@ -168,6 +227,6 @@ import kotlin.math.abs
 @Composable private fun DateCell(day: Int, activity: Boolean) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(day.toString(), style = MaterialTheme.typography.labelLarge)
-        Text(if (activity) "•" else " ", style = MaterialTheme.typography.labelSmall)
+        Box(Modifier.size(4.dp).background(if (activity) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent, androidx.compose.foundation.shape.CircleShape))
     }
 }

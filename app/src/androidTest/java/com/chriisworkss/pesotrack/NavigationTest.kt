@@ -36,4 +36,54 @@ class NavigationTest {
         compose.onNodeWithText("Financial calendar").performClick()
         compose.onNodeWithText("Financial calendar").assertIsDisplayed()
     }
+
+    @Test fun balanceVisibilitySurvivesActivityRecreation() {
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithContentDescription("Hide balances").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithContentDescription("Hide balances").performClick()
+        compose.onNodeWithText("Balance hidden").assertIsDisplayed()
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithContentDescription("Show balances").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Balance hidden").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Show balances").performClick()
+        compose.onNodeWithText("Balance hidden").assertDoesNotExist()
+    }
+
+    @Test fun browsesPlanningAndUtilityScreensAndEditors() {
+        compose.waitUntil(30_000) {
+            compose.onAllNodesWithContentDescription("Add transaction").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Budgets").performClick()
+        compose.onNodeWithText("Monthly overview").assertIsDisplayed()
+        compose.onNodeWithContentDescription("New budget").performClick()
+        compose.onNodeWithText("Custom dates").performScrollTo().performClick()
+        compose.onNodeWithText("Start (YYYY-MM-DD)").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("More").performClick()
+
+        val screens = listOf(
+            Triple("Wallets", "New wallet", "Opening balance (PHP)"),
+            Triple("Categories", "New category", "Color"),
+            Triple("Savings goals", "New goal", "Target amount (PHP)"),
+            Triple("Bills & subscriptions", "Schedule payment", "Next due (YYYY-MM-DD)"),
+            Triple("Financial calendar", null, null),
+            Triple("Reports & backup", null, null),
+            Triple("Settings", null, null)
+        )
+        for ((title, editor, field) in screens) {
+            compose.onNode(hasScrollAction()).performScrollToNode(hasText(title))
+            compose.onNodeWithText(title).performClick()
+            compose.onNodeWithText(title).assertIsDisplayed()
+            if (editor != null && field != null) {
+                compose.onNodeWithContentDescription(editor).performClick()
+                compose.onNodeWithText(field).performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Cancel").performClick()
+            }
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithText("Manage your money").assertIsDisplayed()
+        }
+    }
 }

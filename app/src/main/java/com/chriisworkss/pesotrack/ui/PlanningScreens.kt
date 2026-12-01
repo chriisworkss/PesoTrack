@@ -14,36 +14,62 @@ import com.chriisworkss.pesotrack.domain.*
 import java.time.LocalDate
 import java.time.YearMonth
 
-@Composable fun Budgets(ledger: Ledger, month: YearMonth, change: (YearMonth) -> Unit, edit: (Budget) -> Unit) {
+@Composable fun Budgets(ledger: Ledger, month: YearMonth, change: (YearMonth) -> Unit,
+    create: () -> Unit, edit: (Budget) -> Unit) {
     val now = LocalDate.now().toEpochDay()
-    fun forMonth(m: YearMonth) = ledger.budgets.filter { it.startDay <= m.lastDay() && it.endDay >= m.firstDay() }
-    val budgets = forMonth(month).sortedWith(compareBy<Budget> { it.category != null }.thenBy { it.startDay })
-    val previous = month.minusMonths(1)
-    val totals = totals(ledger.inMonth(month))
-    val previousTotals = totals(ledger.inMonth(previous))
+    val budgets = remember(ledger.budgets, month) { ledger.budgetsIn(month).sortedBy(Budget::startDay) }
+    val overall = budgets.filter { it.category == null }
+    val current = overall.firstOrNull { now in it.startDay..it.endDay } ?: overall.firstOrNull()
+    val priorMonth = month.minusMonths(1)
+    val prior = totals(ledger.inMonth(priorMonth))
+    val priorOverall = ledger.budgetsIn(priorMonth).firstOrNull { it.category == null }
+    val spending = totals(ledger.inMonth(month)).expense
     Page {
         item { MonthPicker(month, change) }
         item {
             Panel {
-                Text("Monthly expenses", style = MaterialTheme.typography.labelLarge)
-                Text(pesos(totals.expense), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("${monthLabel(previous)} · ${pesos(previousTotals.expense)}")
-                forMonth(previous).firstOrNull { it.category == null }?.let {
-                    val status = ledger.status(it, previous.lastDay())
-                    Text("Previous overall budget · ${pesos(status.spent)} of ${pesos(status.limit)}")
+                Section("Monthly overview")
+                if (current == null) {
+                    Text(pesos(spending), style = MaterialTheme.typography.headlineLarge)
+                    Text("Spent in ${monthLabel(month)}", style = MaterialTheme.typography.bodySmall)
+                    TextButton(create) { Text("Set an overall budget") }
+                } else {
+                    val status = ledger.status(current, now)
+                    Text(if (status.overspent) "Over budget" else "Remaining budget",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                    Text(pesos(kotlin.math.abs(status.remaining)), style = MaterialTheme.typography.headlineLarge,
+                        color = if (status.overspent) expenseTone() else MaterialTheme.colorScheme.onSurface)
+                    BudgetProgress(status)
+                    if (status.daily > 0L) Text("${pesos(status.daily)} available per day", style = MaterialTheme.typography.bodySmall)
+                    TextButton({ edit(current) }) { Text("Edit overall budget") }
+                }
+                HorizontalDivider()
+                Text("Previous month spending  ${pesos(prior.expense)}", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                priorOverall?.let {
+                    val status = ledger.status(it, priorMonth.lastDay())
+                    Text("Previous overall limit  ${pesos(status.spent)} of ${pesos(status.limit)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        if (budgets.isEmpty()) item { Empty("No budgets in this period", "Set an overall limit or plan spending for a category.") }
-        items(budgets, key = { it.id }) { budget ->
+        val other = budgets.filter { it.id != current?.id }
+        item { Section("Budget limits") { TextButton(create) { Text("Add budget") } } }
+        if (other.isEmpty()) item {
+            Empty("No additional limits", "Give a category its own spending target.", PesoIcon.Budget,
+                "Create a limit", create)
+        }
+        items(other, key = { it.id }) { budget ->
+            val category = ledger.categories.find { it.id == budget.category }
             val status = remember(ledger, budget, now) { ledger.status(budget, now) }
             Panel {
-                Text(ledger.categories.find { it.id == budget.category }?.name ?: "Overall spending",
-                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("${dayLabel(budget.startDay)} through ${dayLabel(budget.endDay)}", style = MaterialTheme.typography.labelMedium)
+                Tile(category?.name ?: "Overall spending",
+                    "${dateLabel(budget.startDay)} to ${dateLabel(budget.endDay)}",
+                    icon = category?.icon() ?: PesoIcon.Budget, accent = category?.accent ?: Accent.Indigo,
+                    chevron = true) { edit(budget) }
                 BudgetProgress(status)
-                Text("${pesos(status.remaining)} remaining · ${pesos(status.daily)} per day")
-                TextButton({ edit(budget) }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Manage budget") }
+                Text(if (status.overspent) "${pesos(-status.remaining)} over budget" else "${pesos(status.remaining)} left",
+                    style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -54,22 +80,34 @@ import java.time.YearMonth
     var limit by rememberSaveable { mutableStateOf(existing?.let { decimal(it.limit) }.orEmpty()) }
     var start by rememberSaveable { mutableStateOf(dayLabel(existing?.startDay ?: month.firstDay())) }
     var end by rememberSaveable { mutableStateOf(dayLabel(existing?.endDay ?: month.lastDay())) }
-    Form(if (existing == null) "New budget" else "Edit budget", close, submit = {
-        repo.save(Budget(existing?.id ?: newId(), category, parseDay(start), parseDay(end), parseMoney(limit, zero = true)))
+    var custom by rememberSaveable {
+        mutableStateOf(existing != null && (existing.startDay != month.firstDay() || existing.endDay != month.lastDay()))
+    }
+    Form(if (existing == null) "New budget" else "Edit budget", close, sheet = true, submit = {
+        repo.save(Budget(existing?.id ?: newId(), category, parseDay(start), parseDay(end), parseMoney(limit.trimEnd('.'), zero = true)))
     }) {
         Picker("Scope", ledger.categories.find { it.id == category }?.name ?: "Overall spending",
             listOf(null to "Overall spending") + ledger.categories.filter { it.kind == Kind.Expense && (!it.archived || it.id == category) }
                 .map { it.id to it.name }) { category = it }
-        Field("Limit (PHP)", limit, { limit = it }, 16, KeyboardType.Decimal)
-        Field("Start (YYYY-MM-DD)", start, { start = it }, 10)
-        Field("End (YYYY-MM-DD)", end, { end = it }, 10)
+        AmountField("Limit (PHP)", limit) { limit = it }
+        SwitchRow("Custom dates", custom) {
+            custom = it
+            if (!it) { start = dayLabel(month.firstDay()); end = dayLabel(month.lastDay()) }
+        }
+        androidx.compose.animation.AnimatedVisibility(custom) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Start (YYYY-MM-DD)", start, { start = it }, 10)
+                Field("End (YYYY-MM-DD)", end, { end = it }, 10)
+            }
+        }
+        if (!custom) Text(monthLabel(month), style = MaterialTheme.typography.bodySmall)
         if (existing != null) TextButton({ remove(existing) }) { Text("Remove budget") }
     }
 }
 
 @Composable fun Goals(ledger: Ledger, open: (Goal) -> Unit) {
     Page {
-        if (ledger.goals.isEmpty()) item { Empty("No savings goals", "Set a target and record allocations as you save.") }
+        if (ledger.goals.isEmpty()) item { Empty("No savings goals", "Set a target and record allocations as you save.", PesoIcon.Goal) }
         items(ledger.goals.sortedBy { it.archived }, key = { it.id }) { goal ->
             val saved = ledger.saved(goal.id)
             Panel {
@@ -77,7 +115,7 @@ import java.time.YearMonth
                     goal.archived -> "Archived"
                     saved >= goal.target -> "Completed"
                     else -> "Due ${dayLabel(goal.dueDay)}"
-                }, pesos(saved), "◆") { open(goal) }
+                }, pesos(saved), PesoIcon.Goal, Accent.Indigo, chevron = true) { open(goal) }
                 GoalProgress(goal, saved)
                 TextButton({ open(goal) }, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("View goal") }
             }
@@ -86,8 +124,7 @@ import java.time.YearMonth
 }
 
 @Composable fun GoalProgress(goal: Goal, saved: Long) {
-    LinearProgressIndicator(progress = { (saved.toDouble() / goal.target).toFloat().coerceIn(0f, 1f) },
-        modifier = Modifier.fillMaxWidth())
+    Meter((saved.toDouble() / goal.target).toFloat(), incomeTone())
     Text("${percentage(saved, goal.target)}% saved · ${pesos((goal.target - saved).coerceAtLeast(0))} remaining")
 }
 
@@ -117,12 +154,12 @@ import java.time.YearMonth
     var target by rememberSaveable { mutableStateOf(existing?.let { decimal(it.target) }.orEmpty()) }
     var date by rememberSaveable { mutableStateOf(existing?.let { dayLabel(it.dueDay) } ?: LocalDate.now().plusMonths(1).toString()) }
     var archived by rememberSaveable { mutableStateOf(existing?.archived ?: false) }
-    Form(if (existing == null) "New savings goal" else "Edit savings goal", close, submit = {
+    Form(if (existing == null) "New savings goal" else "Edit savings goal", close, sheet = true, submit = {
         require(name.isNotBlank()) { "Enter a goal name." }
-        repo.save(Goal(existing?.id ?: newId(), name.trim(), parseMoney(target), parseDay(date), archived))
+        repo.save(Goal(existing?.id ?: newId(), name.trim(), parseMoney(target.trimEnd('.')), parseDay(date), archived))
     }) {
         Field("Name", name, { name = it })
-        Field("Target amount (PHP)", target, { target = it }, 16, KeyboardType.Decimal)
+        AmountField("Target amount (PHP)", target) { target = it }
         Field("Target date (YYYY-MM-DD)", date, { date = it }, 10)
         if (existing != null) SwitchRow("Archive goal", archived) { archived = it }
     }
@@ -131,10 +168,10 @@ import java.time.YearMonth
 @Composable fun ContributionForm(goal: Goal, repo: LedgerRepository, close: () -> Unit) {
     var amount by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    Form("Add contribution", close, submit = {
-        repo.save(Contribution(newId(), goal.id, parseMoney(amount), parseDay(date)))
+    Form("Add contribution", close, sheet = true, submit = {
+        repo.save(Contribution(newId(), goal.id, parseMoney(amount.trimEnd('.')), parseDay(date)))
     }) {
-        Field("Amount (PHP)", amount, { amount = it }, 16, KeyboardType.Decimal)
+        AmountField("Amount (PHP)", amount) { amount = it }
         Field("Date (YYYY-MM-DD)", date, { date = it }, 10)
     }
 }
@@ -144,7 +181,7 @@ import java.time.YearMonth
     val bills = ledger.bills.sortedWith(compareBy<Bill> { !it.active }.thenBy { it.nextDay })
     val payments = ledger.payments.sortedByDescending { it.postedDay }.take(50)
     Page {
-        if (bills.isEmpty()) item { Empty("No scheduled payments", "Track bills, subscriptions, and recurring income.") }
+        if (bills.isEmpty()) item { Empty("No scheduled payments", "Track bills, subscriptions, and recurring income.", PesoIcon.Receipt) }
         items(bills, key = { it.id }) { bill ->
             Panel {
                 Text(bill.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -184,7 +221,7 @@ import java.time.YearMonth
     var active by rememberSaveable { mutableStateOf(bill?.active ?: true) }
     val wallets = ledger.wallets.filter { !it.archived || it.id == bill?.wallet }
     val categories = ledger.categories.filter { it.kind == kind && (!it.archived || it.id == bill?.category) }
-    Form(if (bill == null) "Schedule payment" else "Edit schedule", close, submit = {
+    Form(if (bill == null) "Schedule payment" else "Edit schedule", close, sheet = true, submit = {
         val date = parseDay(next)
         require(name.isNotBlank()) { "Enter a name." }
         require(!active || (wallets.any { it.id == wallet && !it.archived } && categories.any { it.id == category && !it.archived })) {
@@ -194,12 +231,12 @@ import java.time.YearMonth
             "This occurrence was already posted. Choose a new due date."
         }
         val anchor = if (bill != null && bill.nextDay == date && bill.frequency == frequency) bill.firstDay else date
-        repo.save(Bill(bill?.id ?: newId(), name.trim(), kind, parseMoney(amount), wallet, category,
+        repo.save(Bill(bill?.id ?: newId(), name.trim(), kind, parseMoney(amount.trimEnd('.')), wallet, category,
             anchor, date, frequency, subscription && kind == Kind.Expense, automatic, active))
     }) {
         Picker("Type", kind.name, listOf(Kind.Expense, Kind.Income).map { it to it.name }) { kind = it; category = "" }
         Field("Name", name, { name = it })
-        Field("Amount (PHP)", amount, { amount = it }, 16, KeyboardType.Decimal)
+        AmountField("Amount (PHP)", amount) { amount = it }
         Picker("Wallet", wallets.find { it.id == wallet }?.name ?: "Select wallet", wallets.map { it.id to it.name }) { wallet = it }
         Picker("Category", categories.find { it.id == category }?.name ?: "Select category",
             categories.map { it.id to it.name }) { category = it }
